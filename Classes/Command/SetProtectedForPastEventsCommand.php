@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Sypets\CalendarizeProtectPastEvents\Command;
 
+use HDNET\Calendarize\Domain\Model\Event;
 use HDNET\Calendarize\Domain\Model\Index;
 use HDNET\Calendarize\Domain\Repository\EventRepository;
 use HDNET\Calendarize\Domain\Repository\IndexRepository;
@@ -30,10 +31,11 @@ use TYPO3\CMS\Extbase\Persistence\Generic\Mapper\DataMapper;
 use TYPO3\CMS\Extbase\Persistence\Generic\Typo3QuerySettings;
 use TYPO3\CMS\Extbase\Persistence\QueryInterface;
 use TYPO3\CMS\Extbase\Persistence\Repository;
-use Sypets\CalendarizeProtectPastEvents\Domain\Model\Event;
 
 /**
- * Cleanup the event models.
+ * Set field tx_calendarize_domain_model_event.protected if event is used in 'Past' plugin
+ *
+ * !!! Only tx_calendarize_domain_model_event is handled.
  */
 #[AsCommand(
     name: 'calendarize_protect_past_events:setprotected',
@@ -41,6 +43,7 @@ use Sypets\CalendarizeProtectPastEvents\Domain\Model\Event;
 )]
 class SetProtectedForPastEventsCommand extends Command
 {
+    protected const TABLE_NAME = 'tx_calendarize_domain_model_event';
     protected SymfonyStyle $io;
 
     public function __construct(
@@ -89,7 +92,7 @@ class SetProtectedForPastEventsCommand extends Command
 
         $this->io->section('Reindex events');
         // Index all events to start on a clean slate
-        //$this->indexerService->reindexAll();
+        $this->indexerService->reindexAll();
 
         $this->io->section('Start fetching plugins');
 
@@ -115,9 +118,7 @@ class SetProtectedForPastEventsCommand extends Command
         // repository name -> model name -> table name
         $this->io->section('Find used outdated events');
 
-        $this->io->text('Tablename ' . $tableName);
-
-        if (0 === \count($indices)) {
+        if (0 === \count($events)) {
             $this->io->text('Found ' . \count($events) . '. Done.');
             return self::SUCCESS;
         }
@@ -132,23 +133,27 @@ class SetProtectedForPastEventsCommand extends Command
 
         // climb through the events and hide/delete them
         foreach ($events as $eventUid => $event) {
-            if ($model->isProtected()) {
-                $this->io->writeln(sprintf('Event %d is already protected, skipping', $model->getUid()));
+            if (!method_exists($event, 'isProtected')) {
+                $this->io->warning('Method isProtected does not exist in event: uid=' . $eventUid . ' class=' . get_class($event));
                 continue;
             }
-            $this->io->writeln(sprintf('Processing event %d', $model->getUid()));
+            if ($event->isProtected()) {
+                $this->io->writeln(sprintf('Event %d is already protected, skipping', $event->getUid()));
+                continue;
+            }
+            $this->io->writeln(sprintf('Processing event %d', $event->getUid()));
 
             if ($dryRun) {
                 $this->io->writeln('Is dry-run, skipping');
             }
 
             if ($interactive) {
-                $question = sprintf('Set protected for event with uid=%d?', $model->getUid());
+                $question = sprintf('Set protected for event with uid=%d?', $event->getUid());
                 if (!$this->askQuestion($input, $output, $question)) {
                     continue;
                 }
             }
-            $this->setProtectedForEventByUid($model->getUid());
+            $this->setProtectedForEventByUid($event->getUid());
             $count ++;
         }
 
@@ -200,11 +205,11 @@ class SetProtectedForPastEventsCommand extends Command
 
     /**
      * @param array $plugins
-     * @return Event[]
+     * @return CalendarizeEvent[]
      */
     protected function fetchDisplayedPastEvents(array $plugins): array
     {
-        /** @var array<int, Event> $events */
+        /** @var array<int, CalendarizeEvent> $events */
         $events = [];
 
         /** @var array<int, Index> $displayedIndices */
@@ -251,12 +256,19 @@ class SetProtectedForPastEventsCommand extends Command
 
             // Deduplicate by Index UID in case multiple past plugins display the same occurrence
             foreach ($indices as $index) {
-                if (isset($displayedIndices[$index->getUid()])) {
+                $indexUid = $index->getUid();
+                if (isset($displayedIndices[$indexUid])) {
                     // already in list, skipping
                     continue;
                 }
-                $this->io->writeln('Add event to list: ' . $index->getUid());
+                $this->io->writeln('Add event to list: ' . $indexUid);
                 $displayedIndices[$index->getUid()] = $index;
+
+                if ($index->getForeignTable() !== self::TABLE_NAME) {
+                    $this->io->writeln(sprintf('Event index %d has other table %s skipping'),
+                        $indexUid, $index->getForeignTable());
+                    continue;
+                }
 
                 $model = $index->getOriginalObject();
                 $eventUid = $model->getUid();
@@ -265,10 +277,12 @@ class SetProtectedForPastEventsCommand extends Command
                     continue;
                 }
                 if (!$model instanceof Event) {
-                    $this->io->writely('Skip event with UID ' . $eventUid . ', is not of type Event.');
+                    $this->io->writeln('Skip event with UID ' . $eventUid . ', is not of type Event, is class:'
+                        . get_class($model));
                     continue;
                 }
-                $events[$eventUid] = $event;
+
+                $events[$eventUid] = $model;
             }
         }
         return $events;
