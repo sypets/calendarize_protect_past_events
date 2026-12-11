@@ -1,0 +1,51 @@
+{
+	"name": "sypets/calendarize-protect-past-events",
+	"type": "typo3-cms-extension",
+	"description": "Make it possible to exclude displayed past events from cleanup",
+	"license": [
+		"GPL-2.0-or-later"
+	],
+	"keywords": [
+		"TYPO3",
+		"TYPO3 extension"
+	],
+	"authors": [
+		{
+			"name": "Sybille Peters",
+			"email": "sypets@gmx.de",
+			"role": "Developer"
+		}
+	],
+	"config": {
+		"sort-packages": true,
+		"vendor-dir": ".Build/vendor",
+		"bin-dir": ".Build/bin",
+		"gitlab-domains": ["gitlab.uni-oldenburg.de"],
+		"allow-plugins": {
+			"typo3/class-alias-loader": true,
+			"typo3/cms-composer-installers": true
+		}
+	},
+	"require": {
+		"typo3/cms-backend": "^13.4.40",
+		"typo3/cms-core": "^13.4.40"
+	},
+	"extra": {
+		"typo3/cms": {
+			"extension-key": "calendarize_protect_past_events"
+		},
+		"branch-alias": {
+			"dev-master": "1.0.x-dev"
+		}
+	},
+	"autoload": {
+		"psr-4": {
+			"Sypets\\CalendarizeProtectPastEvents\\": "Classes/"
+		}
+	},
+	"autoload-dev": {
+		"psr-4": {
+			"Sypets\\CalendarizeProtectPastEvents\\Tests\\": "Tests/"
+		}
+	}
+}
