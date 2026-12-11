@@ -12,6 +12,7 @@ $EM_CONF[$_EXTKEY] = [
     'constraints' => [
         'depends' => [
             'typo3' => '13.4.40-13.4.99',
+            'calendarize' => '15.1.1-15.9.99'
         ],
         'conflicts' => [],
         'suggests' => [
